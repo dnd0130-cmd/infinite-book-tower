@@ -1,8 +1,8 @@
 // 교사 화면 (명세서 2.3)
 import { api } from './api.js';
-import { heightM, leader, statsByStudent, suspicious, validateBook, needsPageConfirm, parseStudentLines, toCsv, numberLabel, usesHakbun, hakbunBase, hakbun, validateClassCode, genCode } from './core.js';
+import { heightM, leader, statsByStudent, suspicious, validateBook, needsPageConfirm, TEACHER_NAME, parseStudentLines, toCsv, numberLabel, usesHakbun, hakbunBase, hakbun, validateClassCode, genCode } from './core.js';
 import { createTower } from './tower.js';
-import { $, h, esc, fmtM, fmtN, fmtDate, toast, errMsg, confirmBox, renderDex, downloadCsv, qrDialog } from './ui.js';
+import { $, h, esc, fmtM, fmtN, fmtDate, toast, errMsg, confirmBox, renderDex, downloadCsv, qrDialog, editBookModal } from './ui.js';
 
 const CLASS_KEY = 'bt_teacher_class';
 const lsGet = k => { try { return localStorage.getItem(k); } catch { return null; } };
@@ -134,12 +134,12 @@ export async function startTeacher(root, { user, onLogout }) {
     const btn = f.querySelector('button'); btn.disabled = true;
     try {
       if (needsPageConfirm(v.pages) && !await confirmBox(`「${v.title}」 ${fmtN(v.pages)}쪽이 맞나요?\n쪽수를 잘못 쓰면 탑이 엄청 높아져요.`, '맞아요', { cancel: '다시 쓸게요', tone: 'primary' })) return;
-      let me = students.find(s => s.name === '선생님' && !s.left);
+      let me = students.find(s => s.name === TEACHER_NAME && !s.left);
       if (!me) {
         const base = hakbunBase(cls), used = new Set(students.map(s => s.number));
         let seat = 99; while (seat > 1 && used.has(base + seat)) seat--;
         me = { number: base + seat };
-        await api.addStudents(cls.id, [{ number: me.number, name: '선생님' }]);
+        await api.addStudents(cls.id, [{ number: me.number, name: TEACHER_NAME }]);
       }
       await api.addBook(cls.code, me.number, v);
       f.reset(); toast(`「${v.title}」 ${v.pages}쪽을 쌓았어요!`); await reload();
@@ -260,7 +260,7 @@ export async function startTeacher(root, { user, onLogout }) {
         ${list.map(b => { const s = name.get(b.student_id); const w = suspicious(b);
           return `<tr${w ? ' style="background:#fff0ee"' : ''}><td>${fmtDate(b.created_at)}</td><td>${s ? `${s.number}. ${esc(s.name)}` : ''}</td>
           <td>${w ? '⚠️ ' : ''}${esc(b.title)}</td><td class="num${b.pages >= 800 ? ' warn' : ''}">${fmtN(b.pages)}</td><td class="small">${esc(b.note || '')}</td>
-          <td><button class="btn small danger" data-del="${b.id}">삭제</button></td></tr>`; }).join('')}
+          <td style="white-space:nowrap"><button class="btn small" data-edit="${b.id}">고치기</button> <button class="btn small danger" data-del="${b.id}">삭제</button></td></tr>`; }).join('')}
         ${list.length ? '' : '<tr><td colspan="6" class="muted">기록이 없어요</td></tr>'}
         </table></div></div>`;
     X('filter').onchange = e => { filter = e.target.value; renderCheck(); };
@@ -279,6 +279,14 @@ export async function startTeacher(root, { user, onLogout }) {
       books.slice().sort((a, b) => a.created_at.localeCompare(b.created_at)).forEach(b => { const s = name.get(b.student_id); out.push([ymd(b.created_at), s?.number ?? '', s?.name ?? '', b.title, b.pages, b.note || '']); });
       downloadCsv(fname('전체_기록'), toCsv(out)); toast('전체 기록을 내려받았어요');
     };
+    P('check').querySelectorAll('[data-edit]').forEach(btn => btn.onclick = async () => {
+      const b = books.find(x => x.id === btn.dataset.edit), s = name.get(b.student_id);
+      if (!s) return toast('이 기록의 학생을 찾을 수 없어요');
+      const v = await editBookModal(b);
+      if (!v) return;
+      if (needsPageConfirm(v.pages) && v.pages !== b.pages && !await confirmBox(`「${v.title}」 ${fmtN(v.pages)}쪽이 맞나요?\n쪽수를 잘못 쓰면 탑이 엄청 높아져요.`, '맞아요', { cancel: '다시 쓸게요', tone: 'primary' })) return;
+      try { await api.updateBook(cls.code, s.number, b.id, v); toast('고쳤어요'); await reload(); } catch (e) { toast(errMsg(e)); }
+    });
     P('check').querySelectorAll('[data-del]').forEach(btn => btn.onclick = async () => {
       const b = books.find(x => x.id === btn.dataset.del), s = name.get(b.student_id);
       if (!await confirmBox(`${s ? s.name + ' 학생의 ' : ''}「${b.title}」 (${b.pages}쪽) 기록을 삭제할까요?`)) return;
