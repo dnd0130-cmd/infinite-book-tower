@@ -184,6 +184,10 @@ test('다독왕: 전학 간 학생은 후보에서 뺀다 (책은 그대로)', (
   const bk = [book('1', 500, undefined, 'b'), book('2', 100, undefined, 'a')];
   assert.deepEqual(C.leader(st, bk), { names: ['가'], pages: 100 });
   assert.equal(C.leader([{ id: 'b', name: '나', left: true }], [book('3', 50, undefined, 'b')]), null);
+  // 선생님이 가장 많이 읽어도 다독왕은 학생 중에서
+  const t = C.leader([{ id: 'x', name: C.TEACHER_NAME }, { id: 'y', name: '학생' }], [book('4', 500, undefined, 'x'), book('5', 30, undefined, 'y')]);
+  assert.deepEqual(t, { names: ['학생'], pages: 30 });
+  assert.equal(C.leader([{ id: 'x', name: C.TEACHER_NAME }], [book('6', 500, undefined, 'x')]), null);
 });
 
 test('쪽수 확인 기준: 500쪽 이상이면 되묻는다', () => {

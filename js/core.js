@@ -153,8 +153,10 @@ export function statsByStudent(students, books) {
   }
   return [...m.values()];
 }
+// 선생님이 책탑에 참여할 때 학생 명단에 등록되는 이름. 다독왕 후보에서는 뺀다 (규칙 변경 없이 이름으로 구분)
+export const TEACHER_NAME = '선생님';
 export function leader(students, books) {
-  const arr = statsByStudent(students, books).filter(r => r.pages > 0 && !r.s.left);   // 전학 간 학생은 후보에서 뺀다
+  const arr = statsByStudent(students, books).filter(r => r.pages > 0 && !r.s.left && r.s.name !== TEACHER_NAME);   // 전학 간 학생과 선생님은 후보에서 뺀다
   if (!arr.length) return null;
   const mx = Math.max(...arr.map(r => r.pages));
   return { names: arr.filter(r => r.pages === mx).map(r => r.s.name), pages: mx };
