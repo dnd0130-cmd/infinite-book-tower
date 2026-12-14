@@ -196,3 +196,41 @@ test('방문자 수: 누구나 읽고, 1씩만 올릴 수 있다', async () => {
   await assertFails(updateDoc(d(anon(), 'total'), { count: 1 }));                         // 줄이기 거부
   await assertFails(deleteDoc(d(anon(), 'total')));                                       // 지우기 거부
 });
+
+test('공격 시도 모음: 남의 반·가짜 기록·덮어쓰기는 모두 거부', async () => {
+  const bk = (db, id) => doc(db, 'classes', CODE, 'books', id);
+  // 로그인 없이 반 만들기·고치기·지우기
+  await assertFails(setDoc(doc(anon(), 'classes', 'NEWCODE1'), classDoc(T1, { code: 'NEWCODE1' })));
+  await assertFails(updateDoc(doc(anon(), 'classes', CODE), { name: '해킹' }));
+  await assertFails(deleteDoc(doc(anon(), 'classes', CODE)));
+  // 다른 선생님이 남의 반을 덮어쓰기(같은 코드로 create), 고치기, 소유권 가로채기, 지우기
+  await assertFails(setDoc(doc(teacher(T2), 'classes', CODE), classDoc(T2)));
+  await assertFails(updateDoc(doc(teacher(T2), 'classes', CODE), { name: '해킹' }));
+  await assertFails(updateDoc(doc(teacher(T1), 'classes', CODE), { teacherUid: T2 }));
+  await assertFails(deleteDoc(doc(teacher(T2), 'classes', CODE)));
+  // 남의 이름으로 반 만들기
+  await assertFails(setDoc(doc(teacher(T2), 'classes', 'NEWCODE1'), classDoc(T1, { code: 'NEWCODE1' })));
+  // 학생 명단: 로그인 없음/다른 선생님은 추가·수정·삭제 불가
+  await assertFails(setDoc(doc(anon(), 'classes', CODE, 'students', '2'), { number: 2, name: '가짜' }));
+  await assertFails(setDoc(doc(teacher(T2), 'classes', CODE, 'students', '2'), { number: 2, name: '가짜' }));
+  await assertFails(updateDoc(doc(teacher(T2), 'classes', CODE, 'students', '1'), { name: '바꿈' }));
+  await assertFails(deleteDoc(doc(teacher(T2), 'classes', CODE, 'students', '1')));
+  // 없는 반에 학생 만들기
+  await assertFails(setDoc(doc(teacher(T1), 'classes', 'NOCLASS99', 'students', '1'), { number: 1, name: '유령' }));
+  // 책: 없는 학생 번호, 시각 위조, 큰 글자, 다른 필드 끼워넣기, 문자열 번호
+  const db = anon();
+  await assertFails(setDoc(bk(db, 'x1'), bookDoc({ student_number: 77 })));
+  await assertFails(setDoc(bk(db, 'x2'), bookDoc({ created_at: new Date('2000-01-01') })));
+  await assertFails(setDoc(bk(db, 'x3'), bookDoc({ title: 'ㅇ'.repeat(101) })));
+  await assertFails(setDoc(bk(db, 'x4'), bookDoc({ note: 'ㅇ'.repeat(201) })));
+  await assertFails(setDoc(bk(db, 'x5'), bookDoc({ admin: true })));
+  await assertFails(setDoc(bk(db, 'x6'), bookDoc({ student_number: '1' })));
+  await assertFails(setDoc(bk(db, 'x7'), bookDoc({ title: '   ' })));
+  // 기존 책 덮어쓰기(create가 아니라 update로 취급됨 → 허용 필드만)
+  await assertFails(setDoc(bk(db, 'b1'), bookDoc({ student_number: 1 })));
+  await assertFails(updateDoc(bk(db, 'b1'), { student_number: 2 }));
+  await assertFails(updateDoc(bk(db, 'b1'), { created_at: new Date('2000-01-01') }));
+  await assertFails(updateDoc(bk(db, 'b1'), { pages: 99999 }));
+  // 학생·책 목록을 남의 반 코드 없이 훑기: 최상위 collectionGroup 조회 금지
+  await assertFails(getDocs(collection(db, 'classes', CODE, 'students', '1', 'secret')));
+});
